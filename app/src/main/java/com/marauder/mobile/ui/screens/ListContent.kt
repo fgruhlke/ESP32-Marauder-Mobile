@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,9 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SettingsInputAntenna
@@ -44,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marauder.mobile.data.ListType
+import com.marauder.mobile.data.SecurityStrength
+import com.marauder.mobile.data.wifiSecurity
 import com.marauder.mobile.protocol.DeviceMessage
 import com.marauder.mobile.ui.components.EmptyState
 import com.marauder.mobile.ui.theme.CatWifi
@@ -248,6 +254,7 @@ private fun SelectToggle(selected: Boolean, onToggle: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ApRow(
     ap: DeviceMessage.Ap,
@@ -270,13 +277,16 @@ private fun ApRow(
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.size(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SecurityChip(ap.sec)
+                ClientCount(ap.stations)
                 Meta("CH ${ap.channel}")
                 Text("${ap.rssi} dBm", style = MaterialTheme.typography.labelMedium, color = rssiColor(ap.rssi), fontWeight = FontWeight.SemiBold)
-                Meta("${ap.stations} sta")
                 if (ap.packets > 0) Meta("${ap.packets} pkt")
-                if (ap.sec != 0) Icon(Icons.Filled.Lock, contentDescription = "secured", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                 if (ap.wps) Meta("WPS", Warning)
             }
             if (onHunt != null || onCsi != null) {
@@ -389,6 +399,49 @@ private fun FenceRow(f: DeviceMessage.Fence) {
 @Composable
 private fun Meta(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+}
+
+/** Colour-coded encryption pill: red = open/WEP, amber = legacy, green = WPA3. */
+@Composable
+private fun SecurityChip(sec: Int) {
+    val info = wifiSecurity(sec)
+    val color = when (info.strength) {
+        SecurityStrength.OPEN -> Danger
+        SecurityStrength.WEAK -> Warning
+        SecurityStrength.STRONG -> Success
+        SecurityStrength.OK, SecurityStrength.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(shape = RoundedCornerShape(6.dp), color = color.copy(alpha = 0.16f)) {
+        Row(
+            Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                if (info.strength == SecurityStrength.OPEN) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(11.dp),
+            )
+            Text(info.label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Associated-client count. Populated after a combined AP/STA scan (`scanall`);
+ *  shows 0 until stations have been correlated to this AP. */
+@Composable
+private fun ClientCount(n: Int) {
+    val color = if (n > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(Icons.Filled.Devices, contentDescription = "clients", tint = color, modifier = Modifier.size(13.dp))
+        Text(
+            if (n == 1) "1 client" else "$n clients",
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
 }
 
 private fun rssiColor(rssi: Int): Color = when {
